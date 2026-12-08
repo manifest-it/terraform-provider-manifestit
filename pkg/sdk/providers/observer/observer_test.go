@@ -34,7 +34,7 @@ func newTestClient(t *testing.T, handler http.HandlerFunc) (observer.Client, *ht
 		Auth:   noAuth,
 		Logger: zerolog.Nop(),
 	})
-	api := sdk.NewAPIClient(sdk.APIClientConfig{
+	api := sdk.NewAPIClient(sdk.APIClient{
 		Executor: executor,
 		BaseURL:  srv.URL,
 		Logger:   zerolog.Nop(),
@@ -59,7 +59,7 @@ func TestObserverClient_Post_Success(t *testing.T) {
 		if r.Method != http.MethodPost {
 			t.Errorf("expected POST, got %s", r.Method)
 		}
-		if !strings.HasSuffix(r.URL.Path, "/api/v1/events") {
+		if !strings.HasSuffix(r.URL.Path, "/events") {
 			t.Errorf("unexpected path: %s", r.URL.Path)
 		}
 
@@ -199,8 +199,8 @@ func TestObserverClient_Patch_Success(t *testing.T) {
 	if capturedMethod != http.MethodPatch {
 		t.Errorf("method: got %q want PATCH", capturedMethod)
 	}
-	if !strings.HasSuffix(capturedPath, "/api/v1/events/"+wantRunID) {
-		t.Errorf("path: got %q, expected suffix /api/v1/events/%s", capturedPath, wantRunID)
+	if !strings.HasSuffix(capturedPath, "/events/"+wantRunID) {
+		t.Errorf("path: got %q, expected suffix /events/%s", capturedPath, wantRunID)
 	}
 
 	if capturedClose.Status != "closed" {
@@ -353,7 +353,7 @@ func newTestClientNoRetry(t *testing.T, handler http.HandlerFunc) (observer.Clie
 		Logger:     zerolog.Nop(),
 		MaxRetries: 0,
 	})
-	api := sdk.NewAPIClient(sdk.APIClientConfig{
+	api := sdk.NewAPIClient(sdk.APIClient{
 		Executor: executor,
 		BaseURL:  srv.URL,
 		Logger:   zerolog.Nop(),
