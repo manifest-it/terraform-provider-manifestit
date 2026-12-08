@@ -1,39 +1,88 @@
 name: Release
 
 on:
+  pull_request:
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  GOFLAGS: -mod=readonly
+  GOTOOLCHAIN: local
 
 jobs:
-  goreleaser:
-    runs-on: ubuntu-latest
+  verify:
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version-file: "go.mod"
-          cache: true
+          go-version-file: go.mod
+          cache: false
+
+      - name: Verify dependencies and run tests
+        run: |
+          go mod tidy -diff
+          go mod download
+          go mod verify
+          go test ./...
+          git diff --exit-code HEAD -- go.mod go.sum
+
+      - name: Install GoReleaser
+        run: bash .github/install-goreleaser.sh
+
+      - name: Validate release configuration and build a snapshot
+        run: |
+          goreleaser check
+          goreleaser build --snapshot --single-target --clean
+          git diff --exit-code HEAD -- go.mod go.sum
+
+  goreleaser:
+    if: github.event_name == 'push'
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Verify release dependencies
+        run: |
+          go mod download
+          go mod verify
+          git diff --exit-code HEAD -- go.mod go.sum
+
+      - name: Install GoReleaser
+        run: bash .github/install-goreleaser.sh
 
       - name: Import GPG key
-        uses: crazy-max/ghaction-import-gpg@v6
+        uses: crazy-max/ghaction-import-gpg@e89d40939c28e39f97cf32126055eeae86ba74ec # v6
         id: import_gpg
         with:
           gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
           passphrase: ${{ secrets.PASSPHRASE }}
 
       - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v6
-        with:
-          args: release --clean
+        run: goreleaser release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GPG_FINGERPRINT: ${{ steps.import_gpg.outputs.fingerprint }}
