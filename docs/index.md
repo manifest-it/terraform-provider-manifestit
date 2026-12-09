@@ -70,3 +70,6 @@ export MIT_API_KEY="your-api-key"
 - `api_key` (String, Sensitive) - ManifestIT API key. Can also be set via the `MIT_API_KEY` environment variable.
 - `http_client_retry_enabled` (String) - Enable HTTP client retry (`"true"` or `"false"`). Defaults to `"true"`. Can also be set via `MIT_HTTP_RETRY_ENABLED`.
 - `http_client_retry_max_retries` (Number) - Maximum number of HTTP retries (1-5). Can also be set via `MIT_HTTP_RETRY_MAX_RETRIES`.
+- `state_bucket` (String) - S3 bucket holding this root's state. Set together with `state_key`.
+- `state_key` (String) - S3 object key of this root's state, including any workspace prefix. Set together with `state_bucket`.
+- `detect_state` (String) - When `state_bucket`/`state_key` are unset, read them from the initialized S3 backend (`"true"` or `"false"`). Defaults to `"false"`.
