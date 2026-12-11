@@ -38,6 +38,8 @@ type ObserverPayload struct {
 	Action        string `json:"action"` // "apply", "plan", "destroy"
 	OrgID         string `json:"org_id,omitempty"`
 	ProviderCfgID string `json:"provider_cfg_id,omitempty"`
+	StateBucket   string `json:"state_bucket,omitempty"`
+	StateKey      string `json:"state_key,omitempty"`
 }
 
 // ClosePayload is the payload PATCHed to close a run observation.
@@ -50,6 +52,8 @@ type ClosePayload struct {
 	Action        string `json:"action"`
 	OrgID         string `json:"org_id,omitempty"`
 	ProviderCfgID string `json:"provider_cfg_id,omitempty"`
+	StateBucket   string `json:"state_bucket,omitempty"`
+	StateKey      string `json:"state_key,omitempty"`
 }
 
 // ObserverResponse is the API response from posting an observation.
