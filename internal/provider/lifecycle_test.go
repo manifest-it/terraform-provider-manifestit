@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -68,6 +69,55 @@ func tmpLockPath(t *testing.T) string {
 func resetGlobals() {
 	providerRunOnce = sync.Once{}
 	providerCloseOnce = sync.Once{}
+}
+
+func TestStateLocationPayloads(t *testing.T) {
+	payloads := []any{
+		observer.ObserverPayload{StateBucket: "tf-state", StateKey: "qa/terraform.tfstate"},
+		observer.ClosePayload{StateBucket: "tf-state", StateKey: "qa/terraform.tfstate"},
+	}
+	for _, payload := range payloads {
+		data, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]any
+		if err := json.Unmarshal(data, &fields); err != nil {
+			t.Fatal(err)
+		}
+		if fields["state_bucket"] != "tf-state" || fields["state_key"] != "qa/terraform.tfstate" {
+			t.Fatalf("state location missing from payload: %s", data)
+		}
+		if _, ok := fields["terraform_root"]; ok {
+			t.Fatalf("unexpected root in payload: %s", data)
+		}
+	}
+}
+
+func TestClosePreservesStateLocation(t *testing.T) {
+	state := runState{
+		RunID: "state-test", StateBucket: "tf-state", StateKey: "qa/services/app/terraform.tfstate",
+		Identity: map[string]string{"type": "local"}, Git: map[string]bool{"available": true},
+	}
+	path, err := writeRunState(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(path)
+	loaded, err := readRunState(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observer := &mockObserver{patchFn: func(runID string, input observer.ClosePayload) error {
+		if runID != state.RunID || input.StateBucket != state.StateBucket || input.StateKey != state.StateKey {
+			t.Fatalf("close lost run identity: %+v", input)
+		}
+		return nil
+	}}
+	fireCloseEvent(context.Background(), observer, state.RunID, loaded)
+	if observer.getPatchCalls() != 1 {
+		t.Fatal("expected exactly one close")
+	}
 }
 
 // acquireRunLockAt is the testable variant — accepts an explicit lockPath

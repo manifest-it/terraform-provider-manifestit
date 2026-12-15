@@ -36,6 +36,8 @@ type runState struct {
 	PPID                    int    `json:"ppid"`
 	Identity                any    `json:"identity,omitempty"`
 	Git                     any    `json:"git,omitempty"`
+	StateBucket             string `json:"state_bucket,omitempty"`
+	StateKey                string `json:"state_key,omitempty"`
 }
 
 // providerLog writes to $HOME/.manifestit/provider-{ppid}.log.
@@ -372,6 +374,8 @@ func fireCloseEvent(ctx context.Context, obs observer.Client, runID string, stat
 		OrgID:         state.OrgID,
 		ProviderCfgID: state.ProviderConfigurationID,
 		RunID:         state.RunID,
+		StateBucket:   state.StateBucket,
+		StateKey:      state.StateKey,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "manifestit: PATCH /closed FAILED run_id=%s: %v\n", runID, err)

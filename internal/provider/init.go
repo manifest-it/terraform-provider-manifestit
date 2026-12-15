@@ -53,6 +53,9 @@ type ProviderSchema struct {
 	ProviderConfigurationId   types.Int32  `tfsdk:"provider_configuration_id"`
 	OrgKey                    types.String `tfsdk:"org_key"`
 	ProviderId                types.Int32  `tfsdk:"provider_id"`
+	StateBucket               types.String `tfsdk:"state_bucket"`
+	StateKey                  types.String `tfsdk:"state_key"`
+	DetectState               types.String `tfsdk:"detect_state"`
 }
 
 func New() provider.Provider {
@@ -155,6 +158,16 @@ func (p *Provider) ValidateConfigValues(ctx context.Context, config *ProviderSch
 		diags.Append(res.Diagnostics...)
 	}
 
+	if !config.DetectState.IsNull() {
+		res := validator.StringResponse{}
+		oneOfStringValidator.ValidateString(ctx, validator.StringRequest{ConfigValue: config.DetectState}, &res)
+		diags.Append(res.Diagnostics...)
+	}
+
+	if config.StateBucket.ValueString() == "" != (config.StateKey.ValueString() == "") {
+		diags.AddError("Invalid ManifestIT state configuration", "state_bucket and state_key must be set together.")
+	}
+
 	if !config.HttpClientRetryMaxRetries.IsNull() {
 		res := validator.Int64Response{}
 		int64BetweenValidator.ValidateInt64(ctx, validator.Int64Request{ConfigValue: config.HttpClientRetryMaxRetries}, &res)
@@ -208,6 +221,18 @@ func (p *Provider) Schema(_ context.Context, _ provider.SchemaRequest, resp *pro
 			"http_client_retry_enabled": schema.StringAttribute{
 				Optional:    true,
 				Description: "Enables request retries on HTTP status codes 429 and 5xx. Valid values are [`true`, `false`]. Defaults to `true`.",
+			},
+			"state_bucket": schema.StringAttribute{
+				Optional:    true,
+				Description: "S3 bucket holding this root's Terraform state. Set together with `state_key`.",
+			},
+			"state_key": schema.StringAttribute{
+				Optional:    true,
+				Description: "S3 object key of this root's Terraform state (including any workspace prefix). Set together with `state_bucket`.",
+			},
+			"detect_state": schema.StringAttribute{
+				Optional:    true,
+				Description: "When `state_bucket`/`state_key` are unset, read them from the initialized S3 backend. Valid values are [`true`, `false`]. Defaults to `false`.",
 			},
 			"http_client_retry_max_retries": schema.Int64Attribute{
 				Optional:    true,
@@ -400,6 +425,14 @@ func (p *Provider) startLifecycle(ctx context.Context, config *ProviderSchema) d
 func (p *Provider) runLifecycle(ctx context.Context, config *ProviderSchema, operation string) diag.Diagnostics {
 	var diags diag.Diagnostics
 
+	stateBucket, stateKey := config.StateBucket.ValueString(), config.StateKey.ValueString()
+	if stateBucket == "" && config.DetectState.ValueString() == "true" {
+		var err error
+		if stateBucket, stateKey, err = collectors.TerraformS3State(); err != nil {
+			diags.AddWarning("ManifestIT state detection failed", err.Error())
+		}
+	}
+
 	runID, lockPath, alreadyPosted := acquireRunLock()
 	if alreadyPosted {
 		providerLog("lock held — skipping (another instance owns this run)")
@@ -423,6 +456,8 @@ func (p *Provider) runLifecycle(ctx context.Context, config *ProviderSchema, ope
 					ProviderConfigurationID: int32ToString(config.ProviderConfigurationId),
 					LockPath:                lockPath,
 					PPID:                    os.Getppid(),
+					StateBucket:             stateBucket,
+					StateKey:                stateKey,
 				}
 				shutdownCtx, shutdownCancel := context.WithCancel(context.Background())
 				registerSIGTERMHandler(shutdownCtx, shutdownCancel, p.Client.Observer, existingRunID, existingState)
@@ -449,6 +484,8 @@ func (p *Provider) runLifecycle(ctx context.Context, config *ProviderSchema, ope
 		Action:        operation,
 		OrgID:         orgID,
 		ProviderCfgID: int32ToString(config.ProviderConfigurationId),
+		StateBucket:   stateBucket,
+		StateKey:      stateKey,
 	})
 	if postErr != nil {
 		providerLog("POST /open FAILED: %v", postErr)
@@ -471,6 +508,8 @@ func (p *Provider) runLifecycle(ctx context.Context, config *ProviderSchema, ope
 		PPID:                    os.Getppid(),
 		Identity:                result.Identity,
 		Git:                     result.Git,
+		StateBucket:             stateBucket,
+		StateKey:                stateKey,
 	}
 
 	shutdownCtx, shutdownCancel := context.WithCancel(context.Background())
